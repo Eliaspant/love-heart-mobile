@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>手机版爱心粒子系统</title>
+    <title>LYS & MZQ - 3D Love Gallery</title>
     
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
@@ -11,14 +11,15 @@
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
 
     <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@300;700&display=swap');
+
         body {
             margin: 0;
             padding: 0;
-            background-color: #050505;
+            background-color: #020205;
             overflow: hidden;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            font-family: 'Montserrat', sans-serif;
             color: white;
-            /* 防止手机端下拉刷新等默认行为 */
             touch-action: none; 
         }
 
@@ -27,478 +28,695 @@
             top: 0; left: 0;
             width: 100vw;
             height: 100vh;
+            /* 稍微增加一点对比度让光效更明显 */
+            filter: contrast(1.1) saturate(1.2);
         }
 
-        canvas {
-            display: block;
-            width: 100%;
-            height: 100%;
-        }
-
+        canvas { display: block; }
         #input_video { display: none; }
 
-        /* 移动端 UI 优化 */
+        /* UI 层 */
         #ui-layer {
             position: absolute;
-            bottom: 30px; /* 放在底部方便手指点击 */
+            bottom: 30px; 
             left: 50%;
             transform: translateX(-50%);
             width: 90%;
             z-index: 10;
-            background: rgba(20, 20, 20, 0.8);
-            padding: 20px;
-            border-radius: 20px;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(10px);
             text-align: center;
-            box-sizing: border-box;
+            pointer-events: none; /* 让点击穿透，除非点按钮 */
             transition: opacity 0.5s;
         }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 20px;
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(15px);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            pointer-events: auto;
+        }
+
+        h3 { 
+            margin: 0 0 5px 0; 
+            font-size: 1.2rem; 
+            background: linear-gradient(to right, #ff758c, #ff7eb3);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-weight: 700;
+        }
         
-        /* 交互时自动隐藏 UI */
-        body.interacting #ui-layer {
-            opacity: 0.2;
-            pointer-events: none;
-        }
-
-        h3 { margin: 0 0 10px 0; font-size: 1.2rem; color: #ff4d6d; }
-        p { margin: 0 0 15px 0; font-size: 0.9rem; opacity: 0.8; line-height: 1.5; }
-
-        .upload-btn-wrapper {
-            position: relative;
-            overflow: hidden;
-            display: inline-block;
-            width: 100%;
-        }
+        p { margin: 0 0 15px 0; font-size: 0.85rem; color: #ccc; letter-spacing: 1px;}
 
         .btn {
             width: 100%;
             border: none;
             color: white;
-            background: linear-gradient(45deg, #ff4d6d, #ff8fa3);
-            padding: 15px 0;
+            background: linear-gradient(135deg, #ff4d6d, #ff8fa3);
+            padding: 14px 0;
             border-radius: 12px;
             font-size: 16px;
             font-weight: bold;
-            box-shadow: 0 4px 15px rgba(255, 77, 109, 0.4);
+            box-shadow: 0 5px 20px rgba(255, 77, 109, 0.4);
+            position: relative;
+            overflow: hidden;
         }
-
-        .upload-btn-wrapper input[type=file] {
-            font-size: 100px;
+        
+        .upload-input {
             position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-            height: 100%;
+            left: 0; top: 0; width: 100%; height: 100%;
             opacity: 0;
         }
 
-        #loading {
-            position: absolute;
-            top: 40%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            font-size: 18px;
-            color: #ff4d6d;
-            z-index: 20;
-            background: rgba(0,0,0,0.7);
-            padding: 20px;
-            border-radius: 10px;
-            text-align: center;
-        }
-
-        #cursor-indicator {
-            position: absolute;
-            width: 40px; /* 手机上光标做大一点 */
-            height: 40px;
-            border: 3px solid #00ffcc;
-            border-radius: 50%;
-            pointer-events: none;
-            transform: translate(-50%, -50%);
-            display: none;
-            box-shadow: 0 0 15px #00ffcc;
-            z-index: 5;
-        }
-        
-        /* 错误提示 */
-        #https-warning {
-            display: none;
+        /* 加载与介绍页 */
+        #intro-screen {
             position: fixed;
             top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(0,0,0,0.9);
-            z-index: 100;
-            padding: 40px;
-            box-sizing: border-box;
-            text-align: center;
+            background: #000;
+            z-index: 50;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            transition: transform 0.8s cubic-bezier(0.7, 0, 0.3, 1);
         }
+
+        .intro-text {
+            font-size: 24px;
+            color: #ff4d6d;
+            margin-bottom: 20px;
+            text-shadow: 0 0 20px rgba(255, 77, 109, 0.8);
+            animation: pulse 2s infinite;
+        }
+        
+        .hand-icon {
+            font-size: 40px;
+            animation: slideRight 2s infinite;
+        }
+
+        @keyframes pulse { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }
+        @keyframes slideRight { 
+            0% { transform: translateX(-20px); opacity: 0; } 
+            50% { opacity: 1; }
+            100% { transform: translateX(20px); opacity: 0; } 
+        }
+
+        /* 警告信息 */
+        #warning {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); z-index: 100; padding: 40px; text-align: center;
+        }
+
     </style>
 </head>
 <body>
 
-    <div id="https-warning">
-        <h2 style="color: red;">无法访问摄像头</h2>
-        <p>手机浏览器要求必须使用 <strong>HTTPS</strong> 协议才能开启摄像头。</p>
-        <p>如果你是直接打开文件，请尝试使用 GitHub Pages 或 Vercel 部署。</p>
+    <div id="warning">
+        <h2 style="color: red;">需要 HTTPS</h2>
+        <p>请在安全环境(HTTPS)下运行以开启摄像头。</p>
+    </div>
+
+    <div id="intro-screen">
+        <div class="intro-text">等待摄像头启动...</div>
+        <div id="gesture-hint" style="display:none; text-align:center;">
+            <div class="hand-icon">👋 ⮕</div>
+            <p style="margin-top:10px;">对着屏幕 <b>向右挥手</b> 进入</p>
+        </div>
     </div>
 
     <div id="ui-layer">
-        <h3>✨ 掌心相册 ✨</h3>
-        <p>
-            🖐️ 张手：散开照片<br>
-            ✊ 握拳：聚合爱心<br>
-            ☝️ 食指：移动光标查看
-        </p>
-        <div class="upload-btn-wrapper">
-            <button class="btn">📷 选择相册图片 (多选)</button>
-            <input type="file" id="file-input" multiple accept="image/*" />
+        <div class="glass-panel" id="control-panel">
+            <h3>✨ LYS & MZQ ✨</h3>
+            <p>✊握拳聚合 | 🖐️张手散开 | ☝️食指查看</p>
+            <div style="position: relative;">
+                <button class="btn">📸 上传回忆照片 (多选)</button>
+                <input type="file" id="file-input" class="upload-input" multiple accept="image/*" />
+            </div>
+            <div id="status" style="margin-top:10px; font-size:10px; opacity: 0.6;">使用默认粒子预览中</div>
         </div>
-        <div id="status" style="margin-top:10px; font-size:12px; color:#aaa;">等待选择...</div>
-    </div>
-
-    <div id="loading">
-        正在启动摄像头与模型...<br>
-        <span style="font-size:12px; color:#fff;">(首次加载可能需要几秒)</span>
     </div>
 
     <div id="canvas-container">
         <video id="input_video" playsinline></video>
         <canvas id="output_canvas"></canvas>
-        <div id="cursor-indicator">
-            <svg width="60" height="60" style="position: absolute; top: -10px; left: -10px;">
-                <circle stroke="white" stroke-width="3" fill="transparent" r="26" cx="30" cy="30" stroke-dasharray="163" stroke-dashoffset="163" style="transition: stroke-dashoffset 0.1s linear;"/>
-            </svg>
-        </div>
     </div>
 
     <script>
-        // 检测 HTTPS
+        // HTTPS 检查
         if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-            document.getElementById('https-warning').style.display = 'block';
+            document.getElementById('warning').style.display = 'block';
         }
 
-        const videoElement = document.getElementById('input_video');
-        const canvasElement = document.getElementById('output_canvas');
-        const canvasCtx = canvasElement.getContext('2d');
-        const fileInput = document.getElementById('file-input');
-        const statusDiv = document.getElementById('status');
-        const loadingDiv = document.getElementById('loading');
-        const cursorDiv = document.getElementById('cursor-indicator');
-        const progressCircle = document.querySelector('#cursor-indicator circle');
+        // --- 配置参数 ---
+        const CONFIG = {
+            particleCount: 450, // 粒子数量
+            bubbleSize: 35,     // 玻璃球照片大小
+            heartScale: 15,     // 爱心缩放
+            hoverTime: 600,     // 悬停触发时间(ms)
+            liquidColor: '255, 50, 80', // 液态光基色
+            titleText: "LYS & MZQ"
+        };
 
+        const canvas = document.getElementById('output_canvas');
+        const ctx = canvas.getContext('2d');
+        let width, height;
+        
+        // 状态机
+        const STATE = {
+            LOADING: 0,
+            INTRO: 1,     // 等待挥手
+            HEART: 2,     // 3D爱心
+            SCATTER: 3,   // 散开(玻璃球)
+            VIEW: 4       // 查看大图
+        };
+        let appState = STATE.LOADING;
+
+        // 核心变量
         let particles = [];
-        let images = []; 
-        let canvasWidth = window.innerWidth;
-        let canvasHeight = window.innerHeight;
-        
-        const STATE = { HEART: 'HEART', GRID: 'GRID', VIEW: 'VIEW' };
-        let currentState = STATE.HEART;
-        
-        let cursorX = 0;
-        let cursorY = 0;
-        let hoverStartTime = 0;
-        let hoveredParticleIndex = -1;
-        const HOVER_DURATION = 600; // 手机稍微长一点防止误触
+        let titleParticles = []; // 顶部文字粒子
+        let fingerTrail = [];    // 指尖拖尾
+        let images = [];         // 存储处理好的圆形图片bitmap
+        let photoDescriptions = []; // 照片描述
 
-        // 粒子类
+        // 手势相关
+        let handPos = { x: 0, y: 0, detected: false };
+        let lastHandX = 0; // 用于检测挥手
+        let hoverStart = 0;
+        let hoveredIndex = -1;
+        
+        // --- 初始化 ---
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+            initTitleParticles();
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // --- 1. 资源预处理 (制作玻璃球) ---
+        // 将上传的图片直接裁剪成圆形，并画上高光，存为Bitmap以提升运行时性能
+        async function createGlassBubble(file, index) {
+            const imgBitmap = await createImageBitmap(file);
+            const size = 150; // 内部渲染尺寸
+            const offCanvas = document.createElement('canvas');
+            offCanvas.width = size;
+            offCanvas.height = size;
+            const oCtx = offCanvas.getContext('2d');
+
+            // 1. 绘制圆形剪切
+            oCtx.beginPath();
+            oCtx.arc(size/2, size/2, size/2, 0, Math.PI*2);
+            oCtx.clip();
+            
+            // 2. 绘制图片(居中覆盖)
+            const ratio = Math.max(size/imgBitmap.width, size/imgBitmap.height);
+            const drawW = imgBitmap.width * ratio;
+            const drawH = imgBitmap.height * ratio;
+            oCtx.drawImage(imgBitmap, (size-drawW)/2, (size-drawH)/2, drawW, drawH);
+
+            // 3. 绘制玻璃反光 (内部径向渐变)
+            const grad = oCtx.createRadialGradient(size/2 - size/4, size/2 - size/4, size/10, size/2, size/2, size/2);
+            grad.addColorStop(0, 'rgba(255, 255, 255, 0.4)');
+            grad.addColorStop(0.5, 'rgba(255, 255, 255, 0)');
+            grad.addColorStop(1, 'rgba(0, 0, 0, 0.2)'); // 边缘暗色增加立体感
+            oCtx.fillStyle = grad;
+            oCtx.fill();
+
+            // 4. 边缘高光
+            oCtx.beginPath();
+            oCtx.arc(size/2, size/2, size/2 - 2, 0, Math.PI*2);
+            oCtx.strokeStyle = 'rgba(255,255,255,0.3)';
+            oCtx.lineWidth = 2;
+            oCtx.stroke();
+
+            // 5. 生成描述
+            photoDescriptions[index] = file.name.split('.')[0] || `Moment #${index+1}`;
+
+            return createImageBitmap(offCanvas);
+        }
+
+        // 文件监听
+        document.getElementById('file-input').addEventListener('change', async (e) => {
+            const files = Array.from(e.target.files).slice(0, 60); // 限制60张
+            if(!files.length) return;
+            
+            document.getElementById('status').innerText = "正在制作玻璃球特效...";
+            images = [];
+            photoDescriptions = [];
+
+            for(let i=0; i<files.length; i++) {
+                try {
+                    const bitmap = await createGlassBubble(files[i], i);
+                    images.push(bitmap);
+                } catch(e) { console.error(e); }
+            }
+            
+            // 重新分配粒子
+            initParticles();
+            if(appState === STATE.SCATTER) distributeScatter();
+            document.getElementById('status').innerText = `已导入 ${images.length} 个美好瞬间`;
+        });
+
+
+        // --- 2. 粒子系统 ---
+
         class Particle {
             constructor(index) {
                 this.index = index;
-                this.x = canvasWidth / 2;
-                this.y = canvasHeight / 2;
-                this.targetX = this.x;
-                this.targetY = this.y;
-                this.size = 2;
-                this.targetSize = 2;
-                this.color = `hsl(${Math.random() * 60 + 330}, 80%, 60%)`;
+                this.x = Math.random() * width;
+                this.y = Math.random() * height;
+                this.z = Math.random() * 20; // 模拟深度
+                this.tx = width/2;
+                this.ty = height/2;
+                this.vx = 0; this.vy = 0;
+                this.color = `hsl(${Math.random()*40 + 330}, 90%, 60%)`;
+                this.size = Math.random() * 3 + 2;
+                this.baseSize = this.size;
                 this.img = null;
-                this.vx = 0;
-                this.vy = 0;
-                this.friction = 0.90; // 增加阻力，手机上动画更稳
-                this.ease = 0.1;
             }
 
-            update() {
-                const dx = this.targetX - this.x;
-                const dy = this.targetY - this.y;
-                this.vx += dx * this.ease;
-                this.vy += dy * this.ease;
-                this.vx *= this.friction;
-                this.vy *= this.friction;
-                this.x += this.vx;
-                this.y += this.vy;
-                this.size += (this.targetSize - this.size) * 0.1;
+            update(dt) {
+                // 简单的物理缓动
+                const dx = this.tx - this.x;
+                const dy = this.ty - this.y;
+                const dist = Math.sqrt(dx*dx + dy*dy);
+                
+                // 靠近目标时减速
+                const force = Math.min(dist * 0.05, 5); 
+                const angle = Math.atan2(dy, dx);
+                
+                this.vx += Math.cos(angle) * force * 0.5;
+                this.vy += Math.sin(angle) * force * 0.5;
+                
+                // 摩擦力
+                this.vx *= 0.85;
+                this.vy *= 0.85;
+
+                this.x += this.vx * dt;
+                this.y += this.vy * dt;
+
+                // 呼吸效果 (爱心模式)
+                if(appState === STATE.HEART) {
+                    this.size = this.baseSize + Math.sin(Date.now() * 0.003 + this.index) * 1;
+                } else if (appState === STATE.SCATTER) {
+                    this.size = this.baseSize + (this.img ? CONFIG.bubbleSize : 0);
+                }
             }
 
             draw(ctx) {
-                if (currentState === STATE.HEART || !this.img) {
+                if (appState === STATE.SCATTER && this.img) {
+                    // 绘制玻璃球
+                    let s = this.size;
+                    // 如果被悬停，放大
+                    if(this.index === hoveredIndex) s *= 1.5;
+                    
+                    ctx.drawImage(this.img, this.x - s/2, this.y - s/2, s, s);
+                    
+                    // 悬停光圈
+                    if(this.index === hoveredIndex) {
+                        ctx.strokeStyle = '#fff';
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.arc(this.x, this.y, s/2 + 4, 0, Math.PI*2);
+                        ctx.stroke();
+                    }
+                } else {
+                    // 绘制光点 (3D爱心模式)
                     ctx.beginPath();
-                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                    // 模拟3D: 通过z轴改变大小和透明度 (这里简化为随机z)
+                    let scale = 1 + this.z/20; 
+                    ctx.arc(this.x, this.y, this.size * scale, 0, Math.PI*2);
+                    
+                    // 液态发光核心
                     ctx.fillStyle = this.color;
                     ctx.fill();
-                } else {
-                    let drawSize = this.size;
-                    let drawX = this.x - drawSize / 2;
-                    let drawY = this.y - drawSize / 2;
-                    
-                    // 性能优化：手机上不使用 save/restore/clip 除非必要，直接画图
-                    if (this.index === hoveredParticleIndex) {
-                        ctx.strokeStyle = '#00ffcc';
-                        ctx.lineWidth = 4;
-                        ctx.strokeRect(drawX, drawY, drawSize, drawSize);
-                    }
-                    ctx.drawImage(this.img, drawX, drawY, drawSize, drawSize);
                 }
             }
         }
 
-        // 初始化粒子
-        function initParticles(count) {
+        function initParticles() {
             particles = [];
-            for (let i = 0; i < count; i++) {
+            for(let i=0; i<CONFIG.particleCount; i++) {
                 let p = new Particle(i);
-                if (images.length > 0) p.img = images[i % images.length];
+                if(images.length > 0) p.img = images[i % images.length];
                 particles.push(p);
             }
-            calculateHeartTargets();
+            formHeartShape();
         }
 
-        function calculateHeartTargets() {
-            const count = particles.length;
-            // 手机竖屏适配：根据较短边计算缩放
-            const scale = Math.min(canvasWidth, canvasHeight) / 40; 
-            const centerX = canvasWidth / 2;
-            const centerY = canvasHeight / 2 - 50; // 稍微向上移一点，避开底部UI
+        // 生成3D填充爱心坐标
+        function formHeartShape() {
+            const cx = width / 2;
+            const cy = height / 2;
+            // 手机适配缩放
+            const scale = Math.min(width, height) / 35; 
 
-            for (let i = 0; i < count; i++) {
-                let angle = Math.random() * Math.PI * 2;
-                let hx = 16 * Math.pow(Math.sin(angle), 3);
-                let hy = -(13 * Math.cos(angle) - 5 * Math.cos(2 * angle) - 2 * Math.cos(3 * angle) - Math.cos(4 * angle));
-                let spread = Math.sqrt(Math.random()); 
-                
-                particles[i].targetX = centerX + (hx * scale * spread);
-                particles[i].targetY = centerY + (hy * scale * spread);
-                particles[i].targetSize = Math.random() * 4 + 2; // 手机上粒子稍微大一点
-                particles[i].color = `hsla(${340 + Math.random() * 40}, 80%, 60%, 0.8)`;
-            }
+            particles.forEach(p => {
+                // 使用拒绝采样法在爱心内部随机分布，制造“实体”感
+                let done = false;
+                while(!done) {
+                    // 随机角度和半径
+                    let t = Math.random() * Math.PI * 2;
+                    // 爱心极坐标公式变体
+                    let r = (2 - 2*Math.sin(t) + Math.sin(t)*Math.sqrt(Math.abs(Math.cos(t)))) / (Math.sin(t) + 1.4); 
+                    // 上面那个公式比较复杂，还是用标准的参数方程 + 随机内部收缩
+                    
+                    let beta = Math.random() * Math.PI * 2;
+                    let hx = 16 * Math.pow(Math.sin(beta), 3);
+                    let hy = -(13 * Math.cos(beta) - 5 * Math.cos(2*beta) - 2 * Math.cos(3*beta) - Math.cos(4*beta));
+                    
+                    // 随机向内收缩 (0.2 ~ 1.0) 避免中心太密集
+                    let d = Math.sqrt(Math.random()) * 0.9 + 0.1;
+                    
+                    p.tx = cx + hx * scale * d;
+                    p.ty = cy + hy * scale * d - 30; // 稍微上移
+                    
+                    // 重新随机颜色，制造层次感 (内部亮，边缘暗)
+                    let hue = 340 + Math.random()*20;
+                    let light = 50 + d * 30;
+                    p.color = `hsla(${hue}, 90%, ${light}%, ${0.6 + d*0.4})`;
+                    
+                    done = true;
+                }
+            });
         }
 
-        function calculateGridTargets() {
-            const count = particles.length;
-            const cols = 4; // 手机固定列数，避免太小
-            const padding = 10;
-            const cellWidth = (canvasWidth - padding * 2) / cols;
-            const rows = Math.ceil(count / cols);
-            const cellHeight = cellWidth; // 正方形
+        // 随机均匀散开
+        function distributeScatter() {
+            const padding = 60; // 边距
+            const safeW = width - padding*2;
+            const safeH = height - 200; // 留出底部UI空间
             
-            // 计算起始Y，居中显示
-            const totalHeight = rows * cellHeight;
-            let startY = 50; // 顶部留空
+            particles.forEach(p => {
+                p.tx = padding + Math.random() * safeW;
+                p.ty = padding + Math.random() * safeH;
+                // 确保不重叠太厉害 (简单推挤算法略，随机分布足够自然)
+                p.color = `hsla(${Math.random()*360}, 70%, 70%, 0.8)`;
+            });
+        }
 
-            for (let i = 0; i < count; i++) {
-                let col = i % cols;
-                let row = Math.floor(i / cols);
+        // --- 3. 顶部粒子文字 (LYS & MZQ) ---
+        function initTitleParticles() {
+            // 在一个离屏Canvas上写字，然后读取像素生成粒子
+            const tCanvas = document.createElement('canvas');
+            tCanvas.width = width;
+            tCanvas.height = 100;
+            const tCtx = tCanvas.getContext('2d');
+            tCtx.font = "bold 30px Montserrat"; // 稍微小一点适配手机
+            tCtx.fillStyle = "#fff";
+            tCtx.textAlign = "center";
+            tCtx.fillText(CONFIG.titleText, width/2, 60);
 
-                particles[i].targetX = padding + col * cellWidth + cellWidth / 2;
-                particles[i].targetY = startY + row * cellHeight + cellHeight / 2;
-                particles[i].targetSize = cellWidth * 0.9;
+            const pData = tCtx.getImageData(0, 0, width, 100).data;
+            titleParticles = [];
+            // 采样步长 4
+            for(let y=0; y<100; y+=4) {
+                for(let x=0; x<width; x+=4) {
+                    if(pData[(y*width + x)*4 + 3] > 128) {
+                        titleParticles.push({
+                            x: x, y: y,
+                            ox: x, oy: y,
+                            vx: 0, vy: 0
+                        });
+                    }
+                }
             }
         }
 
-        // 图片处理
-        fileInput.addEventListener('change', async (e) => {
-            const files = Array.from(e.target.files);
-            if (files.length === 0) return;
+        function drawTitle() {
+            ctx.fillStyle = "rgba(255, 200, 220, 0.9)";
+            ctx.shadowColor = "rgba(255, 77, 109, 0.8)";
+            ctx.shadowBlur = 10;
+            
+            titleParticles.forEach(p => {
+                // 简单的互动：鼠标(手指)靠近时散开
+                let dx = handPos.x - p.x;
+                let dy = handPos.y - p.y;
+                let dist = Math.sqrt(dx*dx + dy*dy);
+                
+                if(dist < 50 && handPos.detected) {
+                    let angle = Math.atan2(dy, dx);
+                    p.vx -= Math.cos(angle) * 2;
+                    p.vy -= Math.sin(angle) * 2;
+                }
+                
+                // 复位
+                p.vx += (p.ox - p.x) * 0.1;
+                p.vy += (p.oy - p.y) * 0.1;
+                p.vx *= 0.8; p.vy *= 0.8;
+                p.x += p.vx; p.y += p.vy;
 
-            statusDiv.textContent = `加载中...`;
-            images = [];
-            // 手机性能限制，最多处理50张
-            const MAX_IMAGES = 50; 
-            const processFiles = files.slice(0, MAX_IMAGES);
+                ctx.fillRect(p.x, p.y, 2, 2);
+            });
+            ctx.shadowBlur = 0; // 重置
+        }
 
-            for (let file of processFiles) {
-                // 压缩图片以提升性能 (简单做法是直接加载，这里依赖 createImageBitmap 的优化)
-                try {
-                    const bitmap = await createImageBitmap(file);
-                    images.push(bitmap);
-                } catch(err) {
-                    console.log("Image load error", err);
+        // --- 4. 指尖拖尾 ---
+        function updateTrail(x, y) {
+            fingerTrail.push({x, y, life: 1.0});
+            if(fingerTrail.length > 20) fingerTrail.shift();
+        }
+
+        function drawTrail() {
+            if(!fingerTrail.length) return;
+            ctx.beginPath();
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            for(let i=0; i<fingerTrail.length-1; i++) {
+                let p1 = fingerTrail[i];
+                let p2 = fingerTrail[i+1];
+                ctx.moveTo(p1.x, p1.y);
+                ctx.lineTo(p2.x, p2.y);
+                
+                // 逐渐消失
+                p1.life -= 0.05;
+                if(p1.life <= 0) fingerTrail.splice(i, 1);
+            }
+            // 荧光拖尾
+            ctx.shadowColor = '#00ffcc';
+            ctx.shadowBlur = 15;
+            ctx.strokeStyle = `rgba(0, 255, 204, 0.5)`;
+            ctx.lineWidth = 4;
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+        }
+
+        // --- 5. 主循环与逻辑 ---
+
+        // MediaPipe 回调
+        function onResults(results) {
+            ctx.clearRect(0, 0, width, height);
+
+            // 1. 处理手部
+            handPos.detected = false;
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const lm = results.multiHandLandmarks[0];
+                const indexTip = lm[8];
+                const wrist = lm[0];
+                
+                // 坐标转换 (镜像翻转)
+                const x = (1 - indexTip.x) * width;
+                const y = indexTip.y * height;
+                
+                handPos.x = x;
+                handPos.y = y;
+                handPos.detected = true;
+                updateTrail(x, y);
+
+                // 2. 状态逻辑
+                if (appState === STATE.INTRO) {
+                    // 检测右滑 (手腕x坐标移动)
+                    let wristX = (1 - wrist.x) * width;
+                    if(lastHandX > 0 && (wristX - lastHandX) > 15) {
+                        // 快速右移
+                        enterMainScene();
+                    }
+                    lastHandX = wristX;
+                } else if (appState !== STATE.INTRO && appState !== STATE.LOADING) {
+                    // 张手/握拳检测
+                    // 简易算法：计算所有指尖到手腕平均距离
+                    let tips = [8,12,16,20];
+                    let avgDist = 0;
+                    tips.forEach(i => {
+                        let dx = lm[i].x - lm[0].x;
+                        let dy = lm[i].y - lm[0].y;
+                        avgDist += Math.sqrt(dx*dx + dy*dy);
+                    });
+                    avgDist /= 4;
+
+                    const isFist = avgDist < 0.2; // 握拳
+                    const isOpen = avgDist > 0.35; // 张手
+
+                    if (isOpen && appState === STATE.HEART) {
+                        appState = STATE.SCATTER;
+                        distributeScatter();
+                    } else if (isFist && appState !== STATE.HEART) {
+                        appState = STATE.HEART;
+                        formHeartShape();
+                        hoveredIndex = -1; // 取消查看
+                    }
+
+                    // 悬停检测 (仅在散开模式)
+                    if (appState === STATE.SCATTER) {
+                        checkHover(x, y);
+                    }
                 }
             }
 
-            statusDiv.textContent = `已就绪 ${images.length} 张`;
-            initParticles(images.length > 0 ? images.length : 200);
-            if(currentState === STATE.HEART) calculateHeartTargets();
-            else calculateGridTargets();
-        });
+            // 3. 渲染场景
+            
+            // 绘制顶部文字
+            drawTitle();
 
-        initParticles(200);
-
-        // MediaPipe 处理
-        function onResults(results) {
-            loadingDiv.style.display = 'none';
-            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
-
-            // 绘制粒子
-            if (currentState === STATE.HEART) {
-                canvasCtx.shadowBlur = 15;
-                canvasCtx.shadowColor = "rgba(255, 50, 100, 0.6)";
+            // 绘制主粒子
+            // 启用颜色减淡混合，制造"液态光"效果 (核心技巧)
+            if(appState === STATE.HEART) {
+                ctx.globalCompositeOperation = 'lighter';
             } else {
-                canvasCtx.shadowBlur = 0;
+                ctx.globalCompositeOperation = 'source-over';
             }
 
             particles.forEach(p => {
-                p.update();
-                p.draw(canvasCtx);
+                p.update(0.6); // dt
+                p.draw(ctx);
             });
+            ctx.globalCompositeOperation = 'source-over'; // 恢复
 
-            // 手势识别
-            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-                document.body.classList.add('interacting');
-                const landmarks = results.multiHandLandmarks[0];
-                
-                const indexTip = landmarks[8];
-                
-                // 手机前置摄像头也是镜像的，需要反转X
-                let x = (1 - indexTip.x) * canvasWidth;
-                let y = indexTip.y * canvasHeight;
+            // 绘制指尖拖尾
+            drawTrail();
 
-                cursorX += (x - cursorX) * 0.3;
-                cursorY += (y - cursorY) * 0.3;
-
-                // 简单的张手/握拳判断
-                // 计算指尖到手腕(0)的平均距离
-                const wrist = landmarks[0];
-                const tips = [8, 12, 16, 20];
-                let avgDist = 0;
-                tips.forEach(i => {
-                    let d = Math.sqrt(Math.pow(landmarks[i].x - wrist.x, 2) + Math.pow(landmarks[i].y - wrist.y, 2));
-                    avgDist += d;
-                });
-                avgDist /= 4;
-
-                // 阈值需要根据实际调整，通常张手 > 0.3, 握拳 < 0.2 (归一化坐标)
-                // 手机上距离可能会变，因为手离得近
-                const isFist = avgDist < 0.25; 
-                const isOpen = avgDist > 0.35;
-
-                if (isOpen && currentState !== STATE.GRID && currentState !== STATE.VIEW) {
-                    currentState = STATE.GRID;
-                    calculateGridTargets();
-                } else if (isFist && currentState !== STATE.HEART) {
-                    currentState = STATE.HEART;
-                    calculateHeartTargets();
-                    hoveredParticleIndex = -1;
-                }
-
-                // 光标与悬停
-                cursorDiv.style.display = 'block';
-                cursorDiv.style.left = cursorX + 'px';
-                cursorDiv.style.top = cursorY + 'px';
-
-                if (currentState === STATE.GRID || currentState === STATE.VIEW) {
-                    checkHover();
-                }
-            } else {
-                document.body.classList.remove('interacting');
-                cursorDiv.style.display = 'none';
+            // 4. 查看模式UI (顶层)
+            if (appState === STATE.VIEW && hoveredIndex !== -1) {
+                drawViewMode();
             }
-            
-            // View 模式顶层绘制
-            if (currentState === STATE.VIEW && hoveredParticleIndex !== -1) {
-                // 文字提示
-                canvasCtx.fillStyle = "white";
-                canvasCtx.font = "16px Arial";
-                canvasCtx.textAlign = "center";
-                canvasCtx.fillText("握拳关闭", canvasWidth/2, canvasHeight - 100);
-            }
-            
-            canvasCtx.restore();
+        }
+        
+        // 逻辑辅助
+        function enterMainScene() {
+            appState = STATE.HEART;
+            document.getElementById('intro-screen').style.transform = 'translateY(-100%)';
+            document.getElementById('ui-layer').style.opacity = '1';
         }
 
-        function checkHover() {
+        function checkHover(cx, cy) {
             let hit = false;
-            for (let i = 0; i < particles.length; i++) {
-                let p = particles[i];
-                let dx = cursorX - p.x;
-                let dy = cursorY - p.y;
-                if (Math.abs(dx) < p.size/2 && Math.abs(dy) < p.size/2) {
+            // 遍历所有粒子检测
+            for(let i=0; i<particles.length; i++) {
+                if(!particles[i].img) continue;
+                
+                let dx = cx - particles[i].x;
+                let dy = cy - particles[i].y;
+                let r = CONFIG.bubbleSize;
+                
+                if (Math.sqrt(dx*dx + dy*dy) < r) {
                     hit = true;
-                    if (hoveredParticleIndex !== i) {
-                        hoveredParticleIndex = i;
-                        hoverStartTime = Date.now();
+                    if(hoveredIndex !== i) {
+                        hoveredIndex = i;
+                        hoverStart = Date.now();
                     }
                     break;
                 }
             }
-
-            if (!hit) {
-                hoveredParticleIndex = -1;
-                hoverStartTime = 0;
-                if(currentState === STATE.VIEW) {
-                    currentState = STATE.GRID;
-                    particles.forEach(p => calculateGridTargets()); // 恢复网格
+            
+            if(!hit) {
+                hoveredIndex = -1;
+                if(appState === STATE.VIEW) {
+                    appState = STATE.SCATTER; // 移开则关闭大图
                 }
             } else {
-                let elapsed = Date.now() - hoverStartTime;
-                let progress = Math.min(elapsed / HOVER_DURATION, 1);
-                let offset = 163 - (163 * progress);
-                progressCircle.style.strokeDashoffset = offset;
-
-                if (elapsed > HOVER_DURATION && currentState !== STATE.VIEW) {
-                    currentState = STATE.VIEW;
-                    triggerViewMode(hoveredParticleIndex);
+                // 检查停留时间
+                if(appState !== STATE.VIEW && (Date.now() - hoverStart > CONFIG.hoverTime)) {
+                    appState = STATE.VIEW;
+                    // 可选: 让粒子飞到中间，这里为了平滑直接渲染大图
+                }
+                
+                // 绘制加载光圈
+                if(appState !== STATE.VIEW) {
+                   let progress = (Date.now() - hoverStart) / CONFIG.hoverTime;
+                   ctx.beginPath();
+                   ctx.arc(cx, cy, 30, 0, Math.PI*2 * progress);
+                   ctx.strokeStyle = '#0f0';
+                   ctx.lineWidth = 4;
+                   ctx.stroke();
                 }
             }
+        }
+
+        function drawViewMode() {
+            // 背景变暗
+            ctx.fillStyle = 'rgba(0,0,0,0.7)';
+            ctx.fillRect(0,0,width,height);
             
-            if (hoveredParticleIndex === -1) {
-                progressCircle.style.strokeDashoffset = 163;
+            const p = particles[hoveredIndex];
+            if(!p || !p.img) return;
+            
+            // 居中大图
+            const bigSize = Math.min(width, height) * 0.8;
+            const bx = (width - bigSize)/2;
+            const by = (height - bigSize)/2;
+            
+            // 发光相框
+            ctx.shadowColor = 'rgba(255, 77, 109, 0.8)';
+            ctx.shadowBlur = 30;
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 5;
+            ctx.strokeRect(bx, by, bigSize, bigSize);
+            ctx.shadowBlur = 0;
+            
+            // 图片
+            ctx.drawImage(p.img, bx, by, bigSize, bigSize);
+            
+            // 描述文字
+            const text = photoDescriptions[hoveredIndex] || "Beautiful Memory";
+            ctx.fillStyle = "white";
+            ctx.font = "bold 20px Montserrat";
+            ctx.textAlign = "center";
+            ctx.fillText(text, width/2, by + bigSize + 40);
+            ctx.font = "14px Montserrat";
+            ctx.fillStyle = "#ccc";
+            ctx.fillText("移开手指关闭", width/2, by + bigSize + 70);
+
+            // 边框粒子流光特效 (简单的随机点缀)
+            for(let k=0; k<10; k++) {
+                ctx.fillStyle = `hsl(${Math.random()*60+330}, 100%, 50%)`;
+                let perimeter = (Math.random() > 0.5) ? bx : bx+bigSize; // 随机选边
+                // ... 省略复杂计算，简单点缀
+                ctx.beginPath();
+                ctx.arc(bx + Math.random()*bigSize, by + bigSize, Math.random()*3, 0, Math.PI*2);
+                ctx.fill();
             }
         }
 
-        function triggerViewMode(index) {
-            let p = particles[index];
-            p.targetX = canvasWidth / 2;
-            p.targetY = canvasHeight / 2;
-            p.targetSize = Math.min(canvasWidth, canvasHeight) * 0.9;
-        }
-
-        // 启动
+        // --- 启动流程 ---
         window.onload = function() {
-            canvasElement.width = window.innerWidth;
-            canvasElement.height = window.innerHeight;
+            initTitleParticles();
+            initParticles(); // 默认粒子
 
-            const hands = new Hands({locateFile: (file) => {
-                return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
-            }});
-            
-            // 手机优化：使用 Lite 模型
+            const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
             hands.setOptions({
                 maxNumHands: 1,
-                modelComplexity: 0, // 0 = Lite (快), 1 = Full (准)
+                modelComplexity: 0, // Lite模式保证流畅
                 minDetectionConfidence: 0.5,
                 minTrackingConfidence: 0.5
             });
-            
             hands.onResults(onResults);
 
-            const camera = new Camera(videoElement, {
-                onFrame: async () => {
-                    await hands.send({image: videoElement});
-                },
-                width: 640, // 降低分辨率以提升处理速度
-                height: 480,
-                facingMode: 'user' // 强制前置
+            const camera = new Camera(document.getElementById('input_video'), {
+                onFrame: async () => { await hands.send({image: document.getElementById('input_video')}); },
+                width: 640, height: 480, facingMode: 'user'
             });
-            camera.start();
-        };
 
-        window.onresize = function() {
-            canvasWidth = window.innerWidth;
-            canvasHeight = window.innerHeight;
-            canvasElement.width = canvasWidth;
-            canvasElement.height = canvasHeight;
-            if(currentState === STATE.HEART) calculateHeartTargets();
-            else calculateGridTargets();
+            // 摄像头准备好后显示提示
+            setTimeout(() => {
+                document.querySelector('.intro-text').innerText = "系统就绪";
+                document.getElementById('gesture-hint').style.display = 'block';
+                appState = STATE.INTRO;
+            }, 3000); // 预估加载时间
+
+            camera.start();
         };
 
     </script>
